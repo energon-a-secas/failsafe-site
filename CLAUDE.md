@@ -10,27 +10,34 @@ Failsafe: personal emergency protocol builder with encrypted export (failsafe.ne
 make serve
 ```
 
-Then open http://localhost:8830. It must be served over HTTP. The app is ES modules, and `file://` blocks them.
+Then open http://localhost:8830. It must be served over HTTP. The app is ES modules, and `file://` blocks them. `make test` runs the offline tests.
 
 ## Architecture
 
 | Module | Lines | Owns |
 |---|---:|---|
-| `js/events.js` | 473 | `bindEvents` |
-| `js/protocols.js` | 305 | `createProtocol`, `createStep`, `createContact`, `createResource`, `createTrigger` |
-| `js/render.js` | 174 | `render`, `renderStepDetail`, `renderTemplateGrid` |
-| `js/export.js` | 126 | `exportPlain`, `exportEncrypted`, `exportUrl`, `importFromFile`, `importData` |
-| `js/crypto.js` | 69 | `encrypt`, `decrypt`, `isEncrypted` |
-| `js/utils.js` | 41 | `uid`, `escHtml`, `toast`, `formatDate`, `nextStatus` |
-| `js/state.js` | 33 | `state`, `loadSaved`, `save`, `getProtocol`, `getStep` |
-| `js/app.js` | 14 | none |
+| `js/events.js` | 389 | `bindEvents`, `openAddress`, navigation and focus |
+| `js/protocols.js` | 306 | `createProtocol`, `createStep`, `createContact`, `createResource`, `createTrigger`, `TEMPLATES` |
+| `js/render.js` | 201 | `render`, `renderStepDetail`, `renderTemplateGrid` |
+| `js/run.js` | 164 | `renderRun`, `bindRun`: the run sheet view |
+| `js/dialogs.js` | 163 | `ask*`: one promise per native dialog |
+| `js/transfer.js` | 149 | `exportProtocol`, `backupAll`, `importAny`, `importFromAddress` |
+| `js/export.js` | 106 | file and link formats, no DOM |
+| `js/normalize.js` | 98 | `normalizeProtocol`, `safeIcon` |
+| `js/crypto.js` | 75 | `encrypt`, `decrypt`, `isEncrypted` |
+| `js/runsheet.js` | 59 | `telHref`, `mailHref`, `countGaps`, done marks |
+| `js/state.js` | 56 | `state`, `loadSaved`, `save`, `saveChecks`, `watchSaves` |
+| `js/utils.js` | 54 | `uid`, `escHtml`, `toast`, `formatDate`, `nextStatus` |
+| `js/review.js` | 41 | `reviewDue`, `isOverdue`, `mergeProtocols` |
+| `js/app.js` | 12 | none |
 
 Vendored from `packages/neorgon-ui/`: never edit in place, run the sync script instead: `js/neorgon-footer.js`, `js/neorgon-header.js`.
 
 ## Data
 
-- `localStorage['PBKDF2']`
-- `localStorage['failsafe-v1']`
+- `localStorage['failsafe-v1']`: `{ protocols }`, plain JSON, vault values included
+- `localStorage['failsafe-progress-v1']`: run sheet done marks, step id to ISO time
+- Links: `#e=` is the encrypted envelope, `#p=` is readable by anyone. Links made before December 2026 are `#p=` with vault values in them and must keep opening.
 
 ## Conventions
 
@@ -40,7 +47,13 @@ Vendored from `packages/neorgon-ui/`: never edit in place, run the sync script i
 
 ## Gotchas
 
-TODO: the non-obvious failures. What broke here before, what looks wrong but is deliberate, what a reasonable change would break. This is the highest-value section, leave it empty rather than filling it with generic advice.
+- Anything from a link, a file or localStorage goes through `normalizeProtocol` before it reaches state. A new protocol field must be added there or it is dropped on the next load.
+- Icons are stored as HTML entities and inserted unescaped, so only `safeIcon` (the template set) may produce them.
+- `openLink` strips vault values itself. Never build a `#p=` link another way.
+- Imports from a link or a single file get fresh ids; backups keep theirs, because merge matches on them.
+- The run sheet keeps a separate `.run-value-print` element, so a value revealed on screen still stays off the paper.
+- Done marks are kept out of the protocol on purpose: ticking a step must not change the plan or travel in an export.
+- Call `showModal` through `ask()` in `js/dialogs.js`. The toast sits behind an open dialog and is inert there, so errors inside a dialog need their own `role="alert"` line.
 
 ## Do not touch
 

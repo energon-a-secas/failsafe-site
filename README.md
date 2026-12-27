@@ -43,7 +43,10 @@ Create step-by-step emergency protocols for critical life scenarios. Define acti
 - **Trigger conditions** -- Define when a protocol activates: event-based, time-based, or manual
 - **Priority tags** -- Mark steps as immediate, within 24h, within a week, or when possible
 - **Encrypted export** -- AES-256-GCM via Web Crypto API, password-protected .failsafe.json files
-- **URL sharing** -- Encode protocols in a shareable URL hash for quick distribution
+- **Run sheet** -- Read-only view for the person carrying the plan out: call and email links, reveal and copy for vault values, done marks, visible gaps, and a print layout that leaves vault values out unless you include them
+- **Link sharing** -- A password-encrypted link, or an open link without vault values. Opening a link always shows a preview before importing
+- **Backup** -- One encrypted file with every protocol, restored by merging or replacing
+- **Review dates** -- An overdue badge on the dashboard when a protocol is due for a check. Nothing is monitored or sent while the site is closed
 - **Import/export** -- Drop-in file import with auto-detection of encrypted vs plain JSON
 
 ---
@@ -75,9 +78,16 @@ failsafe-site/
 │   ├── render.js           # DOM rendering (dashboard, editor, steps)
 │   ├── events.js           # Event handlers + navigation
 │   ├── protocols.js        # CRUD, templates, reorder logic
+│   ├── normalize.js        # Validates everything loaded or imported
 │   ├── crypto.js           # AES-256-GCM encrypt/decrypt
-│   ├── export.js           # JSON export/import + URL hash
+│   ├── export.js           # File and link formats
+│   ├── transfer.js         # Export, share, backup and import flows
+│   ├── dialogs.js          # Native dialogs, one promise per question
+│   ├── run.js              # Run sheet view
+│   ├── runsheet.js         # Call links, gaps, done marks
+│   ├── review.js           # Review dates, backup merge
 │   └── utils.js            # Helpers (uid, toast, escHtml)
+├── tests/                  # make test
 ├── robots.txt
 ├── sitemap.xml
 ├── CNAME
