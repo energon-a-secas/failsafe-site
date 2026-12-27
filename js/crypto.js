@@ -6,7 +6,13 @@ const IV_LENGTH = 12;
 const SALT_LENGTH = 16;
 
 function bufToBase64(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+  // In chunks: spreading a large buffer into one call overflows the stack.
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
 }
 
 function base64ToBuf(b64) {
@@ -64,5 +70,6 @@ export async function decrypt(envelope, password) {
 }
 
 export function isEncrypted(obj) {
-  return obj && obj.encrypted === true && obj.version === 1;
+  return Boolean(obj) && obj.encrypted === true && obj.version === 1
+    && [obj.salt, obj.iv, obj.data].every(v => typeof v === 'string');
 }
