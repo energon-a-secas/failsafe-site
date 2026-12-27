@@ -7,6 +7,7 @@ PORT = 8830
 help:
 	@echo ""
 	@echo "  make serve    Start dev server → http://localhost:$(PORT)"
+	@echo "  make test     Offline tests (node --test)"
 	@echo "  make kill     Kill this project's HTTP server"
 	@echo ""
 
@@ -15,6 +16,11 @@ help:
 serve:
 	@echo "Serving → http://localhost:$(PORT)"
 	@if [ -f ../../scripts/serve.py ]; then python3 ../../scripts/serve.py $(PORT); else python3 -m http.server $(PORT); fi
+
+# ── Test ──────────────────────────────────────────────────────────────────────
+.PHONY: test
+test:
+	@node --test tests/*.test.mjs
 
 # ── Kill ──────────────────────────────────────────────────────────────────────
 .PHONY: kill
