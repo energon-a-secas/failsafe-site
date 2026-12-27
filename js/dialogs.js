@@ -4,13 +4,18 @@
 import { escHtml, plural } from './utils.js';
 import { countGaps } from './runsheet.js';
 
+/** Applies to passwords being set. Opening something older takes any password. */
+export const MIN_PASSWORD = 12;
+
 const $ = id => document.getElementById(id);
 
 async function ask(dialog) {
   if (dialog.open) {
-    // Let the old question's close event settle before asking a new one.
+    // Wait for the old question's own close event. A timer can fire first, and
+    // that event would then answer the new question.
+    const closed = new Promise(r => dialog.addEventListener('close', r, { once: true }));
     dialog.close('');
-    await new Promise(r => setTimeout(r));
+    await closed;
   }
   dialog.returnValue = '';
   return new Promise(resolve => {
@@ -22,10 +27,23 @@ async function ask(dialog) {
 export const askTemplate = () => ask($('templateDialog'));
 export const askExport = () => ask($('exportDialog'));
 
+/** What is wrong with a typed password, as { field, message }, or null. */
+export function passwordProblem(password, repeat, setting) {
+  if (!password) return { field: 'passwordInput', message: 'Type a password.' };
+  if (setting && [...password].length < MIN_PASSWORD) {
+    return { field: 'passwordInput', message: `Use at least ${MIN_PASSWORD} characters.` };
+  }
+  if (setting && password !== repeat) {
+    return { field: 'passwordConfirm', message: 'The two passwords do not match.' };
+  }
+  return null;
+}
+
 export function askPassword({ title, hint = '', confirm = false, error = '' }) {
   $('passwordTitle').textContent = title;
-  $('passwordHint').textContent = hint;
-  $('passwordHint').hidden = !hint;
+  const text = confirm ? `${hint} Use at least ${MIN_PASSWORD} characters.`.trim() : hint;
+  $('passwordHint').textContent = text;
+  $('passwordHint').hidden = !text;
   $('passwordInput').value = '';
   $('passwordConfirm').value = '';
   $('passwordConfirmRow').hidden = !confirm;
@@ -110,14 +128,12 @@ export function bindDialogs() {
 
   $('passwordForm').addEventListener('submit', e => {
     e.preventDefault();
-    const pass = $('passwordInput').value;
-    const confirming = !$('passwordConfirmRow').hidden;
-    if (!pass) {
-      $('passwordError').textContent = 'Type a password.';
-      $('passwordInput').focus();
-    } else if (confirming && pass !== $('passwordConfirm').value) {
-      $('passwordError').textContent = 'The two passwords do not match.';
-      $('passwordConfirm').focus();
+    const problem = passwordProblem(
+      $('passwordInput').value, $('passwordConfirm').value, !$('passwordConfirmRow').hidden
+    );
+    if (problem) {
+      $('passwordError').textContent = problem.message;
+      $(problem.field).focus();
     } else {
       $('passwordDialog').close('ok');
     }

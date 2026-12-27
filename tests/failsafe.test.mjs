@@ -16,6 +16,7 @@ const x = await import('../js/export.js');
 const { isOverdue, mergeProtocols, reviewDue } = await import('../js/review.js');
 const { countGaps, mailHref, telHref } = await import('../js/runsheet.js');
 const st = await import('../js/state.js');
+const { askExport, MIN_PASSWORD, passwordProblem } = await import('../js/dialogs.js');
 
 const BASE = 'https://failsafe.neorgon.com/';
 const legacyHash = data => '#p=' + btoa(encodeURIComponent(JSON.stringify(data)));
@@ -128,6 +129,52 @@ test('merge adds, updates with the newer copy, and keeps the rest', () => {
   );
   assert.deepEqual([r.added, r.updated, r.kept], [1, 2, 1]);
   assert.deepEqual(r.list.map(p => p.updatedAt.slice(9, 10)), ['3', '5', '1', '1']);
+});
+
+test('merge never trades a newer edit for an older copy that was reviewed later', () => {
+  const edited = { id: 'a', name: 'edited', updatedAt: '2026-03-05T00:00:00Z', reviewedAt: null };
+  const reviewed = { id: 'a', name: 'old', updatedAt: '2026-01-01T00:00:00Z', reviewedAt: '2026-03-10T00:00:00Z' };
+  const kept = mergeProtocols([edited], [reviewed]);
+  assert.deepEqual([kept.list[0].name, kept.kept, kept.updated], ['edited', 1, 0]);
+  const taken = mergeProtocols([reviewed], [edited]);
+  assert.deepEqual([taken.list[0].name, taken.updated], ['edited', 1]);
+});
+
+test('a new question waits for the old one to finish closing', async () => {
+  // Chromium can deliver close after a zero timeout, so this dialog is late too.
+  const dialog = new EventTarget();
+  Object.assign(dialog, {
+    open: false,
+    showModal() { this.open = true; },
+    close(v) {
+      this.open = false;
+      this.returnValue = v;
+      setTimeout(() => this.dispatchEvent(new Event('close')), 20);
+    }
+  });
+  globalThis.document = { getElementById: () => dialog };
+  try {
+    const first = askExport();
+    const second = askExport();
+    assert.equal(await first, '');
+    await new Promise(r => setTimeout(r, 40));
+    assert.equal(dialog.open, true);
+    dialog.close('plain');
+    assert.equal(await second, 'plain');
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test('a new password needs the minimum length, and an old one still opens', () => {
+  const short = 'x'.repeat(MIN_PASSWORD - 1);
+  const long = short + 'x';
+  assert.match(passwordProblem(short, short, true).message, /at least 12/);
+  assert.equal(passwordProblem('🌎'.repeat(6), '🌎'.repeat(6), true).field, 'passwordInput');
+  assert.equal(passwordProblem(long, short, true).field, 'passwordConfirm');
+  assert.equal(passwordProblem(long, long, true), null);
+  assert.equal(passwordProblem('a', '', false), null);
+  assert.equal(passwordProblem('', '', false).message, 'Type a password.');
 });
 
 test('reviews are off by default and fall due after the interval', () => {

@@ -36,7 +36,7 @@ export async function exportProtocol(proto) {
   if (choice === 'link') {
     const password = await askPassword({
       title: 'Set Link Password',
-      hint: 'Use a long one, and send it another way: not in the same message as the link.',
+      hint: 'Send it another way: not in the same message as the link.',
       confirm: true
     });
     if (!password) return;

@@ -20,7 +20,7 @@ Then open http://localhost:8830. It must be served over HTTP. The app is ES modu
 | `js/protocols.js` | 306 | `createProtocol`, `createStep`, `createContact`, `createResource`, `createTrigger`, `TEMPLATES` |
 | `js/render.js` | 201 | `render`, `renderStepDetail`, `renderTemplateGrid` |
 | `js/run.js` | 164 | `renderRun`, `bindRun`: the run sheet view |
-| `js/dialogs.js` | 163 | `ask*`: one promise per native dialog |
+| `js/dialogs.js` | 179 | `ask*`: one promise per native dialog |
 | `js/transfer.js` | 149 | `exportProtocol`, `backupAll`, `importAny`, `importFromAddress` |
 | `js/export.js` | 106 | file and link formats, no DOM |
 | `js/normalize.js` | 98 | `normalizeProtocol`, `safeIcon` |
@@ -28,7 +28,7 @@ Then open http://localhost:8830. It must be served over HTTP. The app is ES modu
 | `js/runsheet.js` | 59 | `telHref`, `mailHref`, `countGaps`, done marks |
 | `js/state.js` | 56 | `state`, `loadSaved`, `save`, `saveChecks`, `watchSaves` |
 | `js/utils.js` | 54 | `uid`, `escHtml`, `toast`, `formatDate`, `nextStatus` |
-| `js/review.js` | 41 | `reviewDue`, `isOverdue`, `mergeProtocols` |
+| `js/review.js` | 46 | `reviewDue`, `isOverdue`, `mergeProtocols` |
 | `js/app.js` | 12 | none |
 
 Vendored from `packages/neorgon-ui/`: never edit in place, run the sync script instead: `js/neorgon-footer.js`, `js/neorgon-header.js`.
@@ -52,6 +52,8 @@ Vendored from `packages/neorgon-ui/`: never edit in place, run the sync script i
 - `openLink` strips vault values itself. Never build a `#p=` link another way.
 - Imports from a link or a single file get fresh ids; backups keep theirs, because merge matches on them.
 - The run sheet keeps a separate `.run-value-print` element, so a value revealed on screen still stays off the paper.
+- A merge compares `updatedAt` first. `reviewedAt` only breaks a tie: counting a review as an edit let an old copy overwrite a newer one.
+- `MIN_PASSWORD` is checked only when a password is being set. Never apply it when opening: older links, files and backups may have a shorter one.
 - Done marks are kept out of the protocol on purpose: ticking a step must not change the plan or travel in an export.
 - Call `showModal` through `ask()` in `js/dialogs.js`. The toast sits behind an open dialog and is inert there, so errors inside a dialog need their own `role="alert"` line.
 

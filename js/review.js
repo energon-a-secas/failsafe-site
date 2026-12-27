@@ -16,11 +16,16 @@ export function isOverdue(proto, now = Date.now()) {
   return due !== null && due.getTime() <= now;
 }
 
-const changedAt = p => Math.max(Date.parse(p.updatedAt) || 0, Date.parse(p.reviewedAt) || 0);
+const time = iso => Date.parse(iso) || 0;
+
+// Only an edit makes a copy newer. A review says the text was still correct, so
+// it breaks a tie between equal edits and never outranks a later one.
+const isNewer = (a, b) => (time(a.updatedAt) - time(b.updatedAt)
+  || time(a.reviewedAt) - time(b.reviewedAt)) > 0;
 
 /**
  * Combine a backup with what is on this device. Protocols are matched by id;
- * when both sides have one, the more recently changed copy wins.
+ * when both sides have one, the more recently edited copy wins.
  */
 export function mergeProtocols(current, incoming) {
   const list = [...current];
@@ -30,7 +35,7 @@ export function mergeProtocols(current, incoming) {
     if (at < 0) {
       list.push(p);
       counts.added++;
-    } else if (changedAt(p) > changedAt(list[at])) {
+    } else if (isNewer(p, list[at])) {
       list[at] = p;
       counts.updated++;
     } else {
