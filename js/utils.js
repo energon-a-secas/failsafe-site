@@ -26,10 +26,20 @@ export function formatDate(iso) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-const STATUS_CYCLE = ['draft', 'active', 'archived'];
+export function formatDateTime(iso) {
+  return new Date(iso).toLocaleString('en-US', {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+  });
+}
+
+export function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+export const STATUSES = ['draft', 'active', 'archived'];
 export function nextStatus(current) {
-  const i = STATUS_CYCLE.indexOf(current);
-  return STATUS_CYCLE[(i + 1) % STATUS_CYCLE.length];
+  const i = STATUSES.indexOf(current);
+  return STATUSES[(i + 1) % STATUSES.length];
 }
 
 export const PRIORITY_LABELS = {

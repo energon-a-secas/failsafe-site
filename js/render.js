@@ -1,24 +1,31 @@
 import { getProtocol, getStep } from './state.js';
 import { TEMPLATES } from './protocols.js';
+import { safeIcon } from './normalize.js';
+import { isOverdue, reviewDue } from './review.js';
+import { renderRun } from './run.js';
 import { escHtml, formatDate, PRIORITY_LABELS, TRIGGER_TYPES, RESOURCE_TYPES } from './utils.js';
 
 export function render(s) {
   const dash = document.getElementById('dashboardView');
   const editor = document.getElementById('editorView');
   const step = document.getElementById('stepView');
+  const run = document.getElementById('runView');
 
   dash.hidden = s.view !== 'dashboard';
   editor.hidden = s.view !== 'editor';
   step.hidden = s.view !== 'step';
+  run.hidden = s.view !== 'run';
 
   if (s.view === 'dashboard') renderDashboard(s);
   if (s.view === 'editor') renderEditor(s);
   if (s.view === 'step') renderStepDetail(s);
+  if (s.view === 'run') renderRun(s);
 }
 
 function renderDashboard(s) {
   const grid = document.getElementById('protocolGrid');
   const empty = document.getElementById('emptyState');
+  document.getElementById('backupBtn').hidden = s.protocols.length === 0;
 
   if (s.protocols.length === 0) {
     grid.innerHTML = '';
@@ -30,21 +37,34 @@ function renderDashboard(s) {
   grid.innerHTML = s.protocols.map(p => `
     <div class="protocol-card card" data-id="${p.id}">
       <div class="protocol-card-header">
-        <span class="protocol-icon">${p.icon || '&#9888;'}</span>
+        <span class="protocol-icon" aria-hidden="true">${safeIcon(p.icon)}</span>
         <span class="status-badge status-${p.status}">&gt; ${p.status.toUpperCase()}</span>
       </div>
-      <h3 class="protocol-card-name">${escHtml(p.name || 'Untitled')}</h3>
+      <h3 class="protocol-card-name"><button class="card-open">${escHtml(p.name || 'Untitled')}</button></h3>
       <p class="protocol-card-desc">${escHtml(p.description || '')}</p>
       <div class="protocol-card-meta">
         <span>${p.steps.length} step${p.steps.length !== 1 ? 's' : ''}</span>
         <span>${formatDate(p.updatedAt)}</span>
       </div>
+      ${reviewHtml(p)}
       <div class="protocol-card-actions">
+        <button class="btn btn-primary btn-xs" data-action="run" data-id="${p.id}">Run sheet</button>
         <button class="btn btn-ghost btn-xs" data-action="duplicate" data-id="${p.id}">Duplicate</button>
         <button class="btn btn-ghost btn-xs btn-danger" data-action="delete" data-id="${p.id}">Delete</button>
       </div>
     </div>
   `).join('');
+}
+
+function reviewHtml(p) {
+  const due = reviewDue(p);
+  if (!due) return '';
+  if (!isOverdue(p)) return `<p class="review-line">Review by ${formatDate(due)}</p>`;
+  return `
+      <div class="review-line is-overdue">
+        <span>Review overdue since ${formatDate(due)}</span>
+        <button class="btn btn-xs" data-action="reviewed" data-id="${p.id}">Still correct</button>
+      </div>`;
 }
 
 function renderEditor(s) {
@@ -58,6 +78,13 @@ function renderEditor(s) {
   const toggle = document.getElementById('statusToggle');
   label.textContent = '> ' + proto.status.toUpperCase();
   toggle.className = 'status-toggle status-' + proto.status;
+  toggle.setAttribute('aria-label', `Status ${label.textContent}. Press to change`);
+
+  const due = reviewDue(proto);
+  document.getElementById('reviewEvery').value = String(proto.reviewEvery);
+  document.getElementById('reviewNext').textContent = due
+    ? (isOverdue(proto) ? 'Overdue since ' : 'Next review ') + formatDate(due)
+    : '';
 
   renderTriggers(proto);
   renderStepList(proto);
@@ -71,10 +98,10 @@ function renderTriggers(proto) {
   }
   list.innerHTML = proto.triggers.map(t => `
     <div class="trigger-item" data-trigger-id="${t.id}">
-      <select class="trigger-type-select" data-trigger-id="${t.id}">
+      <select class="trigger-type-select" aria-label="Trigger type" data-trigger-id="${t.id}">
         ${TRIGGER_TYPES.map(tt => `<option value="${tt}" ${tt === t.type ? 'selected' : ''}>${tt}</option>`).join('')}
       </select>
-      <input type="text" class="trigger-desc-input" data-trigger-id="${t.id}" value="${escHtml(t.description)}" placeholder="Describe the trigger condition...">
+      <input type="text" class="trigger-desc-input" aria-label="Trigger condition" data-trigger-id="${t.id}" value="${escHtml(t.description)}" placeholder="Describe the trigger condition...">
       <button class="btn-icon btn-danger" data-action="remove-trigger" data-trigger-id="${t.id}" title="Remove" aria-label="Remove trigger">&times;</button>
     </div>
   `).join('');
@@ -95,8 +122,8 @@ function renderStepList(proto) {
       </div>
       <div class="step-card-body" data-step-id="${st.id}">
         <div class="step-card-top">
-          <span class="step-card-title">${escHtml(st.title || 'Untitled step')}</span>
-          <span class="priority-tag priority-${st.priority}">${PRIORITY_LABELS[st.priority] || st.priority}</span>
+          <button class="card-open step-card-title">${escHtml(st.title || 'Untitled step')}</button>
+          <span class="priority-tag priority-${st.priority}">${PRIORITY_LABELS[st.priority]}</span>
         </div>
         <div class="step-card-counts">
           ${st.contacts.length ? `<span>${st.contacts.length} contact${st.contacts.length !== 1 ? 's' : ''}</span>` : ''}
@@ -116,6 +143,7 @@ export function renderStepDetail(s) {
 
   document.querySelectorAll('#priorityOptions .priority-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.priority === st.priority);
+    btn.setAttribute('aria-pressed', String(btn.dataset.priority === st.priority));
   });
 
   renderContacts(st);
@@ -130,10 +158,10 @@ function renderContacts(st) {
   }
   list.innerHTML = st.contacts.map(c => `
     <div class="contact-item" data-contact-id="${c.id}">
-      <input type="text" class="contact-input" data-contact-id="${c.id}" data-field="name" value="${escHtml(c.name)}" placeholder="Name">
-      <input type="text" class="contact-input" data-contact-id="${c.id}" data-field="role" value="${escHtml(c.role)}" placeholder="Role">
-      <input type="tel" class="contact-input" data-contact-id="${c.id}" data-field="phone" value="${escHtml(c.phone)}" placeholder="Phone">
-      <input type="email" class="contact-input" data-contact-id="${c.id}" data-field="email" value="${escHtml(c.email)}" placeholder="Email">
+      <input type="text" class="contact-input" data-contact-id="${c.id}" data-field="name" value="${escHtml(c.name)}" placeholder="Name" aria-label="Contact name">
+      <input type="text" class="contact-input" data-contact-id="${c.id}" data-field="role" value="${escHtml(c.role)}" placeholder="Role" aria-label="Contact role">
+      <input type="tel" class="contact-input" data-contact-id="${c.id}" data-field="phone" value="${escHtml(c.phone)}" placeholder="Phone" aria-label="Contact phone">
+      <input type="email" class="contact-input" data-contact-id="${c.id}" data-field="email" value="${escHtml(c.email)}" placeholder="Email" aria-label="Contact email">
       <button class="btn-icon btn-danger" data-action="remove-contact" data-contact-id="${c.id}" title="Remove" aria-label="Remove contact">&times;</button>
     </div>
   `).join('');
@@ -147,13 +175,13 @@ function renderResources(st) {
   }
   list.innerHTML = st.resources.map(r => `
     <div class="resource-item" data-resource-id="${r.id}">
-      <input type="text" class="resource-input" data-resource-id="${r.id}" data-field="label" value="${escHtml(r.label)}" placeholder="Label">
-      <select class="resource-type-select" data-resource-id="${r.id}">
+      <input type="text" class="resource-input" data-resource-id="${r.id}" data-field="label" value="${escHtml(r.label)}" placeholder="Label" aria-label="Resource label">
+      <select class="resource-type-select" aria-label="Resource type" data-resource-id="${r.id}">
         ${RESOURCE_TYPES.map(rt => `<option value="${rt}" ${rt === r.type ? 'selected' : ''}>${rt}</option>`).join('')}
       </select>
       <div class="resource-value-wrap">
-        <input type="password" class="resource-input resource-value" data-resource-id="${r.id}" data-field="value" value="${escHtml(r.value)}" placeholder="Value (stored locally)">
-        <button class="btn-icon btn-reveal" data-action="reveal" data-resource-id="${r.id}" title="Show/hide" aria-label="Show or hide value">&#128065;</button>
+        <input type="password" class="resource-input resource-value" data-resource-id="${r.id}" data-field="value" value="${escHtml(r.value)}" placeholder="Value (stored locally)" aria-label="Resource value">
+        <button class="btn-icon btn-reveal" data-action="reveal" data-resource-id="${r.id}" title="Show/hide" aria-label="Show value" aria-pressed="false">&#128065;</button>
       </div>
       <button class="btn-icon btn-danger" data-action="remove-resource" data-resource-id="${r.id}" title="Remove" aria-label="Remove resource">&times;</button>
     </div>
@@ -163,8 +191,8 @@ function renderResources(st) {
 export function renderTemplateGrid() {
   const grid = document.getElementById('templateGrid');
   grid.innerHTML = TEMPLATES.map(t => `
-    <button class="template-card" data-template="${t.key}">
-      <span class="template-icon">${t.icon}</span>
+    <button class="template-card" data-result="${t.key}">
+      <span class="template-icon" aria-hidden="true">${t.icon}</span>
       <span class="template-name">${escHtml(t.name)}</span>
       <span class="template-label">${t.label}</span>
       <span class="template-desc">${escHtml(t.description)}</span>

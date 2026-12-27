@@ -86,12 +86,18 @@
 
   <main id="main">
 
+    <div id="saveWarning" class="save-warning" role="alert" hidden>
+      <p><strong>Your latest changes are not saved.</strong> This browser is refusing to store them (its storage is full or blocked), so they will be lost when you close or reload this page.</p>
+      <button class="btn btn-sm" id="saveWarningBtn">Export a backup</button>
+    </div>
+
     <!-- Dashboard view -->
-    <div id="dashboardView" class="container">
+    <div id="dashboardView" class="container" role="region" aria-label="Protocol dashboard" tabindex="-1">
       <div class="dashboard-header">
         <div class="dashboard-title-row">
           <h2 class="view-title"><span class="prompt">&gt;</span> Protocol Dashboard</h2>
           <div class="dashboard-actions">
+            <button class="btn btn-ghost" id="backupBtn" hidden>Backup</button>
             <button class="btn btn-ghost" id="importBtn">Import</button>
             <button class="btn btn-primary" id="newProtocolBtn">+ New Protocol</button>
           </div>
@@ -108,10 +114,11 @@
     </div>
 
     <!-- Protocol editor view -->
-    <div id="editorView" class="container" hidden>
+    <div id="editorView" class="container" role="region" aria-label="Protocol editor" tabindex="-1" hidden>
       <div class="editor-nav">
         <button class="btn btn-ghost" id="backToDashboard"><span class="prompt">&lt;</span> Back</button>
         <div class="editor-nav-actions">
+          <button class="btn btn-ghost" id="openRunBtn">Run sheet</button>
           <button class="btn btn-ghost" id="exportProtocolBtn">Export</button>
           <button class="btn btn-ghost btn-danger" id="deleteProtocolBtn">Delete</button>
         </div>
@@ -119,17 +126,17 @@
 
       <div class="editor-header card">
         <div class="editor-header-top">
-          <input type="text" id="protocolName" class="protocol-name-input" placeholder="Protocol name">
-          <div class="status-toggle" id="statusToggle">
+          <input type="text" id="protocolName" class="protocol-name-input" placeholder="Protocol name" aria-label="Protocol name">
+          <button class="status-toggle" id="statusToggle">
             <span class="status-label" id="statusLabel">&gt; DRAFT</span>
-          </div>
+          </button>
         </div>
-        <textarea id="protocolDesc" class="protocol-desc-input" placeholder="Describe when this protocol should be activated..." rows="2"></textarea>
+        <textarea id="protocolDesc" class="protocol-desc-input" placeholder="Describe when this protocol should be activated..." aria-label="Protocol description" rows="2"></textarea>
       </div>
 
       <div class="section-block">
         <h3 class="section-title"><span class="prompt">&gt;</span> Trigger Conditions</h3>
-        <p class="section-hint">Define when this protocol activates.</p>
+        <p class="section-hint">Define when this protocol activates. Nothing is monitored or sent: a person has to notice and act.</p>
         <div id="triggerList" class="trigger-list"></div>
         <button class="btn btn-ghost btn-sm" id="addTriggerBtn">+ Add trigger</button>
       </div>
@@ -140,27 +147,43 @@
         <div id="stepList" class="step-list"></div>
         <button class="btn btn-ghost btn-sm" id="addStepBtn">+ Add step</button>
       </div>
+
+      <div class="section-block">
+        <h3 class="section-title"><span class="prompt">&gt;</span> Review</h3>
+        <p class="section-hint" id="reviewHint">Phone numbers and logins go stale. The reminder shows on the dashboard when you open this site; you will not get a message.</p>
+        <div class="review-row">
+          <label for="reviewEvery">Check it</label>
+          <select id="reviewEvery" class="trigger-type-select" aria-describedby="reviewHint">
+            <option value="0">never</option>
+            <option value="30">every month</option>
+            <option value="90">every 3 months</option>
+            <option value="180">every 6 months</option>
+            <option value="365">every year</option>
+          </select>
+          <span id="reviewNext" class="review-line" role="status"></span>
+        </div>
+      </div>
     </div>
 
     <!-- Step detail view -->
-    <div id="stepView" class="container" hidden>
+    <div id="stepView" class="container" role="region" aria-label="Step editor" tabindex="-1" hidden>
       <div class="editor-nav">
         <button class="btn btn-ghost" id="backToEditor"><span class="prompt">&lt;</span> Back to protocol</button>
         <button class="btn btn-ghost btn-danger btn-sm" id="deleteStepBtn">Delete step</button>
       </div>
 
       <div class="step-detail card">
-        <input type="text" id="stepTitle" class="step-title-input" placeholder="Step title">
+        <input type="text" id="stepTitle" class="step-title-input" placeholder="Step title" aria-label="Step title">
         <div class="priority-selector">
-          <label class="priority-label">Priority:</label>
-          <div class="priority-options" id="priorityOptions">
+          <span class="priority-label" id="priorityLabel">Priority:</span>
+          <div class="priority-options" id="priorityOptions" role="group" aria-labelledby="priorityLabel">
             <button class="priority-btn" data-priority="immediate">Immediate</button>
             <button class="priority-btn" data-priority="24h">Within 24h</button>
             <button class="priority-btn" data-priority="week">Within a week</button>
             <button class="priority-btn" data-priority="whenever">When possible</button>
           </div>
         </div>
-        <textarea id="stepInstructions" class="step-instructions-input" placeholder="Detailed instructions for this step..." rows="5"></textarea>
+        <textarea id="stepInstructions" class="step-instructions-input" placeholder="Detailed instructions for this step..." aria-label="Step instructions" rows="5"></textarea>
       </div>
 
       <div class="section-block">
@@ -177,88 +200,177 @@
       </div>
     </div>
 
-    <!-- Template picker modal -->
-    <div id="templateModal" class="modal-overlay" hidden>
-      <div class="modal">
-        <div class="modal-header">
-          <h3><span class="prompt">&gt;</span> New Protocol</h3>
-          <button class="modal-close" id="closeTemplateModal" aria-label="Close dialog">&times;</button>
+    <!-- Run sheet view: read-only, for the person carrying the protocol out -->
+    <div id="runView" class="container" role="region" aria-label="Run sheet" tabindex="-1" hidden>
+      <div class="editor-nav">
+        <button class="btn btn-ghost" id="runBack"><span class="prompt">&lt;</span> Back</button>
+        <div class="editor-nav-actions">
+          <button class="btn btn-ghost" id="runEditBtn">Edit</button>
+          <button class="btn btn-ghost" id="printBtn">Print</button>
         </div>
-        <div class="modal-body">
-          <p class="modal-hint">Start from a template or create a blank protocol.</p>
-          <div class="template-grid" id="templateGrid"></div>
-          <button class="btn btn-ghost template-blank-btn" id="blankProtocolBtn">Start blank</button>
+      </div>
+      <label class="run-print-option">
+        <input type="checkbox" id="printValues"> Include vault values when printing
+      </label>
+
+      <div class="card" id="runHeader"></div>
+      <p class="run-gaps" id="runGaps" hidden><span class="gap" id="runGapsText"></span></p>
+
+      <div class="section-block">
+        <h3 class="section-title"><span class="prompt">&gt;</span> When to use this</h3>
+        <ul class="run-triggers" id="runTriggers"></ul>
+      </div>
+
+      <div class="section-block">
+        <div class="run-steps-head">
+          <h3 class="section-title"><span class="prompt">&gt;</span> Steps, in order</h3>
+          <span class="run-progress" id="runProgress" role="status"></span>
+          <button class="btn btn-ghost btn-xs" id="clearChecksBtn">Clear done marks</button>
         </div>
+        <ol class="run-steps" id="runSteps"></ol>
       </div>
     </div>
 
-    <!-- Export modal -->
-    <div id="exportModal" class="modal-overlay" hidden>
-      <div class="modal">
-        <div class="modal-header">
-          <h3><span class="prompt">&gt;</span> Export Protocol</h3>
-          <button class="modal-close" id="closeExportModal" aria-label="Close dialog">&times;</button>
+    <!-- Dialogs: a [data-result] button closes its dialog with that answer (js/dialogs.js) -->
+    <dialog id="templateDialog" class="modal" aria-labelledby="templateTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="templateTitle">New Protocol</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">Start from a template or create a blank protocol.</p>
+        <div class="template-grid" id="templateGrid"></div>
+        <button class="btn btn-ghost template-blank-btn" data-result="blank">Start blank</button>
+      </div>
+    </dialog>
+
+    <dialog id="exportDialog" class="modal" aria-labelledby="exportTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="exportTitle">Export Protocol</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-options">
+          <button class="export-option" data-result="encrypted">
+            <span class="export-icon" aria-hidden="true">&#128274;</span>
+            <span><span class="export-label">Encrypted JSON</span>
+            <span class="export-desc">AES-256 encrypted, password-protected</span></span>
+          </button>
+          <button class="export-option" data-result="plain">
+            <span class="export-icon" aria-hidden="true">&#128196;</span>
+            <span><span class="export-label">Plain JSON</span>
+            <span class="export-desc">Not encrypted: anyone with the file can read the vault values</span></span>
+          </button>
+          <button class="export-option" data-result="link">
+            <span class="export-icon" aria-hidden="true">&#128279;</span>
+            <span><span class="export-label">Encrypted link</span>
+            <span class="export-desc">The whole protocol, opened with a password you set</span></span>
+          </button>
+          <button class="export-option" data-result="open-link">
+            <span class="export-icon" aria-hidden="true">&#128065;</span>
+            <span><span class="export-label">Link without vault values</span>
+            <span class="export-desc">Anyone with the link can read names, phone numbers and instructions</span></span>
+          </button>
         </div>
-        <div class="modal-body">
-          <div class="export-options">
-            <button class="export-option" id="exportEncryptedBtn">
-              <span class="export-icon">&#128274;</span>
-              <span class="export-label">Encrypted JSON</span>
-              <span class="export-desc">AES-256 encrypted, password-protected</span>
-            </button>
-            <button class="export-option" id="exportPlainBtn">
-              <span class="export-icon">&#128196;</span>
-              <span class="export-label">Plain JSON</span>
-              <span class="export-desc">Unencrypted backup file</span>
-            </button>
-            <button class="export-option" id="exportUrlBtn">
-              <span class="export-icon">&#128279;</span>
-              <span class="export-label">Shareable URL</span>
-              <span class="export-desc">Encoded in the URL hash</span>
-            </button>
+      </div>
+    </dialog>
+
+    <dialog id="passwordDialog" class="modal modal-sm" aria-labelledby="passwordTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="passwordTitle">Enter Password</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint" id="passwordHint"></p>
+        <form id="passwordForm">
+          <label class="field-label" for="passwordInput">Password</label>
+          <input type="password" id="passwordInput" class="password-input" autocomplete="off" aria-describedby="passwordHint passwordError">
+          <div id="passwordConfirmRow" hidden>
+            <label class="field-label" for="passwordConfirm">Confirm password</label>
+            <input type="password" id="passwordConfirm" class="password-input" autocomplete="off" aria-describedby="passwordError">
           </div>
-        </div>
+          <p class="field-error" id="passwordError" role="alert"></p>
+          <button class="btn btn-primary btn-wide">Confirm</button>
+        </form>
       </div>
-    </div>
+    </dialog>
 
-    <!-- Password modal -->
-    <div id="passwordModal" class="modal-overlay" hidden>
-      <div class="modal modal-sm">
-        <div class="modal-header">
-          <h3><span class="prompt">&gt;</span> <span id="passwordModalTitle">Enter Password</span></h3>
-          <button class="modal-close" id="closePasswordModal" aria-label="Close dialog">&times;</button>
-        </div>
-        <div class="modal-body">
-          <input type="password" id="passwordInput" class="password-input" placeholder="Password" autocomplete="off">
-          <input type="password" id="passwordConfirm" class="password-input" placeholder="Confirm password" autocomplete="off" hidden>
-          <button class="btn btn-primary" id="passwordSubmit" style="width:100%;margin-top:12px">Confirm</button>
+    <dialog id="importDialog" class="modal" aria-labelledby="importTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="importTitle">Import</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-options">
+          <label class="import-dropzone" id="importDropzone">
+            <span class="export-icon" aria-hidden="true">&#128193;</span>
+            <span>Drop a .failsafe.json file here, or click to browse</span>
+            <input type="file" id="importFileInput" class="visually-hidden" accept=".json">
+          </label>
+          <form class="import-url-section" id="importForm">
+            <label class="import-url-label" for="importUrlInput">Or paste a Failsafe link:</label>
+            <input type="text" id="importUrlInput" class="import-url-input" placeholder="https://failsafe.neorgon.com/#e=..." autocomplete="off" aria-describedby="importUrlError">
+            <p class="field-error" id="importUrlError" role="alert"></p>
+            <button class="btn btn-primary btn-sm">Import from link</button>
+          </form>
         </div>
       </div>
-    </div>
+    </dialog>
 
-    <!-- Import modal -->
-    <div id="importModal" class="modal-overlay" hidden>
-      <div class="modal">
-        <div class="modal-header">
-          <h3><span class="prompt">&gt;</span> Import Protocol</h3>
-          <button class="modal-close" id="closeImportModal" aria-label="Close dialog">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div class="import-options">
-            <label class="import-dropzone" id="importDropzone">
-              <span class="export-icon">&#128193;</span>
-              <span>Drop a .failsafe.json file here, or click to browse</span>
-              <input type="file" id="importFileInput" accept=".json" hidden>
-            </label>
-            <div class="import-url-section">
-              <label class="import-url-label">Or paste a Failsafe URL:</label>
-              <input type="text" id="importUrlInput" class="import-url-input" placeholder="https://failsafe.neorgon.com/#p=...">
-              <button class="btn btn-primary btn-sm" id="importUrlBtn" style="margin-top:8px">Import from URL</button>
-            </div>
-          </div>
+    <dialog id="previewDialog" class="modal" aria-labelledby="previewTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="previewTitle">Import this protocol?</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="previewBody"></div>
+        <p class="modal-hint">It came from a link. Import it only if you know who sent it. Your other protocols stay as they are.</p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-result="">Cancel</button>
+          <button class="btn btn-primary" data-result="import">Import</button>
         </div>
       </div>
-    </div>
+    </dialog>
+
+    <dialog id="restoreDialog" class="modal" aria-labelledby="restoreTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="restoreTitle">Restore Backup</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="restoreSummary"></p>
+        <ul class="preview-steps" id="restoreList"></ul>
+        <div class="export-options">
+          <button class="export-option" data-result="merge">
+            <span class="export-icon" aria-hidden="true">&#43;</span>
+            <span><span class="export-label">Merge</span>
+            <span class="export-desc">Adds what is missing here and keeps the newer copy of the rest</span></span>
+          </button>
+          <button class="export-option" data-result="replace" id="restoreReplace">
+            <span class="export-icon" aria-hidden="true">&#9888;</span>
+            <span><span class="export-label">Replace everything</span>
+            <span class="export-desc" id="restoreReplaceDesc"></span></span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="shareDialog" class="modal" aria-labelledby="shareTitle">
+      <div class="modal-header">
+        <h3><span class="prompt" aria-hidden="true">&gt;</span> <span id="shareTitle">Share Link</span></h3>
+        <button type="button" class="modal-close" data-result="" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint" id="shareNote"></p>
+        <label class="field-label" for="shareLink">Link</label>
+        <input type="text" id="shareLink" class="password-input" readonly>
+        <p class="share-status" id="shareStatus" role="status"></p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-result="">Close</button>
+          <button class="btn btn-primary" id="shareCopyBtn">Copy link</button>
+        </div>
+      </div>
+    </dialog>
 
   </main>
 
@@ -278,7 +390,7 @@
     <!-- /neo-fleet:more -->
   </footer>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

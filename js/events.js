@@ -1,18 +1,40 @@
-import { save, getProtocol, getStep } from './state.js';
+import { save, getProtocol, getStep, watchSaves } from './state.js';
 import { render, renderTemplateGrid, renderStepDetail } from './render.js';
 import {
   createProtocol, createStep, createContact, createResource, createTrigger,
   addProtocol, removeProtocol, duplicateProtocol, reorderStep, createFromTemplate
 } from './protocols.js';
-import { exportPlain, exportEncrypted, exportUrl, importFromFile, importFromUrl } from './export.js';
-import { toast, nextStatus } from './utils.js';
+import { askTemplate, bindDialogs } from './dialogs.js';
+import { backupAll, exportProtocol, importAny, importFromAddress } from './transfer.js';
+import { bindRun } from './run.js';
+import { reviewDue } from './review.js';
+import { formatDate, nextStatus, toast } from './utils.js';
 
 export function bindEvents(s) {
   bindDashboard(s);
   bindEditor(s);
   bindStepView(s);
-  bindModals(s);
+  bindRunNav(s);
+  bindRun(s);
+  bindDialogs();
+  watchSaves(ok => { document.getElementById('saveWarning').hidden = ok; });
+  document.getElementById('saveWarningBtn').addEventListener('click', () => backup(s));
+  window.addEventListener('hashchange', () => openAddress(s));
 }
+
+/** Offer to import the protocol in the address bar, if there is one. */
+export async function openAddress(s) {
+  if (await importFromAddress(s)) showImported(s);
+}
+
+function showImported(s) {
+  const last = s.protocols[s.protocols.length - 1];
+  navigate(s, 'dashboard', { protocolId: null });
+  focusIn(`.protocol-card[data-id="${last.id}"] .card-open`);
+}
+
+const exportFailed = () => toast('Export failed, so no file or link was made', 6000);
+const backup = s => backupAll(s).catch(exportFailed);
 
 // ── Navigation helpers ──────────────────────────────────────
 
@@ -21,6 +43,25 @@ function navigate(s, view, opts = {}) {
   if (opts.protocolId !== undefined) s.activeProtocolId = opts.protocolId;
   if (opts.stepId !== undefined) s.activeStepId = opts.stepId;
   render(s);
+  window.scrollTo(0, 0);
+  document.getElementById(view + 'View').focus({ preventScroll: true });
+}
+
+// Lists are redrawn after each change, which drops focus. Put it back.
+function focusIn(selector) {
+  document.querySelector(selector)?.focus();
+}
+
+function backToDashboard(s) {
+  const id = s.activeProtocolId;
+  navigate(s, 'dashboard', { protocolId: null });
+  focusIn(`.protocol-card[data-id="${id}"] .card-open`);
+}
+
+function backToEditor(s) {
+  const id = s.activeStepId;
+  navigate(s, 'editor', { stepId: null });
+  focusIn(`.step-card[data-step-id="${id}"] .card-open`);
 }
 
 function updated(s) {
@@ -39,16 +80,27 @@ function bindDashboard(s) {
     if (actionBtn) {
       e.stopPropagation();
       const id = actionBtn.dataset.id;
-      if (actionBtn.dataset.action === 'duplicate') {
+      if (actionBtn.dataset.action === 'run') {
+        navigate(s, 'run', { protocolId: id });
+      } else if (actionBtn.dataset.action === 'reviewed') {
+        const proto = s.protocols.find(p => p.id === id);
+        proto.reviewedAt = new Date().toISOString();
+        const saved = save(s);
+        render(s);
+        focusIn(`.protocol-card[data-id="${id}"] .card-open`);
+        if (saved) toast(`Marked as still correct. Next review ${formatDate(reviewDue(proto))}.`, 4000);
+      } else if (actionBtn.dataset.action === 'duplicate') {
         duplicateProtocol(s, id);
         save(s);
         render(s);
+        focusIn(`.protocol-card[data-id="${id}"] [data-action="duplicate"]`);
         toast('Protocol duplicated');
       } else if (actionBtn.dataset.action === 'delete') {
         if (confirm('Delete this protocol?')) {
           removeProtocol(s, id);
           save(s);
           render(s);
+          document.getElementById('dashboardView').focus({ preventScroll: true });
           toast('Protocol deleted');
         }
       }
@@ -61,16 +113,37 @@ function bindDashboard(s) {
     }
   });
 
-  document.getElementById('newProtocolBtn').addEventListener('click', () => openTemplateModal(s));
-  document.getElementById('emptyNewBtn').addEventListener('click', () => openTemplateModal(s));
-  document.getElementById('importBtn').addEventListener('click', () => openImportModal());
+  document.getElementById('newProtocolBtn').addEventListener('click', () => newProtocol(s));
+  document.getElementById('emptyNewBtn').addEventListener('click', () => newProtocol(s));
+  document.getElementById('backupBtn').addEventListener('click', () => backup(s));
+  document.getElementById('importBtn').addEventListener('click', async () => {
+    if (await importAny(s)) showImported(s);
+  });
+}
+
+async function newProtocol(s) {
+  renderTemplateGrid();
+  const key = await askTemplate();
+  if (!key) return;
+  const proto = createFromTemplate(key) || createProtocol({ name: 'New Protocol' });
+  addProtocol(s, proto);
+  save(s);
+  navigate(s, 'editor', { protocolId: proto.id });
 }
 
 // ── Editor ──────────────────────────────────────────────────
 
 function bindEditor(s) {
-  document.getElementById('backToDashboard').addEventListener('click', () => {
-    navigate(s, 'dashboard', { protocolId: null });
+  document.getElementById('backToDashboard').addEventListener('click', () => backToDashboard(s));
+  document.getElementById('openRunBtn').addEventListener('click', () => navigate(s, 'run'));
+
+  document.getElementById('reviewEvery').addEventListener('change', e => {
+    const proto = getProtocol(s);
+    if (!proto) return;
+    proto.reviewEvery = Number(e.target.value);
+    proto.reviewedAt = proto.reviewedAt || new Date().toISOString();
+    updated(s);
+    render(s);
   });
 
   document.getElementById('protocolName').addEventListener('input', e => {
@@ -124,6 +197,7 @@ function bindEditor(s) {
       proto.triggers = proto.triggers.filter(t => t.id !== btn.dataset.triggerId);
       updated(s);
       render(s);
+      focusIn('#addTriggerBtn');
     }
   });
 
@@ -133,6 +207,7 @@ function bindEditor(s) {
       proto.triggers.push(createTrigger());
       updated(s);
       render(s);
+      focusIn('.trigger-item:last-child .trigger-desc-input');
     }
   });
 
@@ -147,11 +222,13 @@ function bindEditor(s) {
         reorderStep(proto, moveBtn.dataset.stepId, dir);
         updated(s);
         render(s);
+        // At either end the button just used is disabled, so take its pair.
+        const row = `.step-card[data-step-id="${moveBtn.dataset.stepId}"]`;
+        focusIn(`${row} [data-action="${moveBtn.dataset.action}"]:enabled, ${row} .btn-reorder:enabled`);
       }
       return;
     }
 
-    const body = e.target.closest('.step-card-body, .step-number');
     const card = e.target.closest('.step-card');
     if (card) {
       navigate(s, 'step', { stepId: card.dataset.stepId });
@@ -165,11 +242,15 @@ function bindEditor(s) {
       proto.steps.push(step);
       updated(s);
       render(s);
+      focusIn('.step-card:last-child .card-open');
     }
   });
 
   // Export / Delete
-  document.getElementById('exportProtocolBtn').addEventListener('click', () => openExportModal());
+  document.getElementById('exportProtocolBtn').addEventListener('click', () => {
+    const proto = getProtocol(s);
+    if (proto) exportProtocol(proto).catch(exportFailed);
+  });
   document.getElementById('deleteProtocolBtn').addEventListener('click', () => {
     if (confirm('Delete this protocol permanently?')) {
       removeProtocol(s, s.activeProtocolId);
@@ -183,9 +264,7 @@ function bindEditor(s) {
 // ── Step detail ─────────────────────────────────────────────
 
 function bindStepView(s) {
-  document.getElementById('backToEditor').addEventListener('click', () => {
-    navigate(s, 'editor', { stepId: null });
-  });
+  document.getElementById('backToEditor').addEventListener('click', () => backToEditor(s));
 
   document.getElementById('stepTitle').addEventListener('input', e => {
     const st = getStep(s);
@@ -237,6 +316,7 @@ function bindStepView(s) {
       st.contacts = st.contacts.filter(c => c.id !== btn.dataset.contactId);
       updated(s);
       renderStepDetail(s);
+      focusIn('#addContactBtn');
     }
   });
 
@@ -246,6 +326,7 @@ function bindStepView(s) {
       st.contacts.push(createContact());
       updated(s);
       renderStepDetail(s);
+      focusIn('.contact-item:last-child .contact-input');
     }
   });
 
@@ -274,6 +355,7 @@ function bindStepView(s) {
     if (revealBtn) {
       const input = revealBtn.closest('.resource-value-wrap').querySelector('.resource-value');
       input.type = input.type === 'password' ? 'text' : 'password';
+      revealBtn.setAttribute('aria-pressed', String(input.type === 'text'));
       return;
     }
     const removeBtn = e.target.closest('[data-action="remove-resource"]');
@@ -283,6 +365,7 @@ function bindStepView(s) {
         st.resources = st.resources.filter(r => r.id !== removeBtn.dataset.resourceId);
         updated(s);
         renderStepDetail(s);
+        focusIn('#addResourceBtn');
       }
     }
   });
@@ -293,180 +376,14 @@ function bindStepView(s) {
       st.resources.push(createResource());
       updated(s);
       renderStepDetail(s);
+      focusIn('.resource-item:last-child .resource-input');
     }
   });
 }
 
-// ── Modals ──────────────────────────────────────────────────
+// ── Run sheet ───────────────────────────────────────────────
 
-let _passwordResolve = null;
-
-function openTemplateModal(s) {
-  renderTemplateGrid();
-  document.getElementById('templateModal').hidden = false;
-}
-
-function openExportModal() {
-  document.getElementById('exportModal').hidden = false;
-}
-
-function openImportModal() {
-  document.getElementById('importModal').hidden = false;
-}
-
-function closeAllModals() {
-  document.getElementById('templateModal').hidden = true;
-  document.getElementById('exportModal').hidden = true;
-  document.getElementById('passwordModal').hidden = true;
-  document.getElementById('importModal').hidden = true;
-}
-
-function requestPassword(title, showConfirm) {
-  return new Promise(resolve => {
-    _passwordResolve = resolve;
-    document.getElementById('passwordModalTitle').textContent = title;
-    document.getElementById('passwordInput').value = '';
-    document.getElementById('passwordConfirm').value = '';
-    document.getElementById('passwordConfirm').hidden = !showConfirm;
-    document.getElementById('passwordModal').hidden = false;
-    document.getElementById('passwordInput').focus();
-  });
-}
-
-function bindModals(s) {
-  // Close buttons
-  document.getElementById('closeTemplateModal').addEventListener('click', closeAllModals);
-  document.getElementById('closeExportModal').addEventListener('click', closeAllModals);
-  document.getElementById('closePasswordModal').addEventListener('click', () => {
-    closeAllModals();
-    if (_passwordResolve) { _passwordResolve(null); _passwordResolve = null; }
-  });
-  document.getElementById('closeImportModal').addEventListener('click', closeAllModals);
-
-  // Click overlay to close
-  document.querySelectorAll('.modal-overlay').forEach(overlay => {
-    overlay.addEventListener('click', e => {
-      if (e.target === overlay) {
-        closeAllModals();
-        if (_passwordResolve) { _passwordResolve(null); _passwordResolve = null; }
-      }
-    });
-  });
-
-  // Escape key
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      closeAllModals();
-      if (_passwordResolve) { _passwordResolve(null); _passwordResolve = null; }
-    }
-  });
-
-  // Template selection
-  document.getElementById('templateGrid').addEventListener('click', e => {
-    const card = e.target.closest('.template-card');
-    if (!card) return;
-    const proto = createFromTemplate(card.dataset.template);
-    if (proto) {
-      addProtocol(s, proto);
-      save(s);
-      closeAllModals();
-      navigate(s, 'editor', { protocolId: proto.id });
-    }
-  });
-
-  document.getElementById('blankProtocolBtn').addEventListener('click', () => {
-    const proto = createProtocol({ name: 'New Protocol' });
-    addProtocol(s, proto);
-    save(s);
-    closeAllModals();
-    navigate(s, 'editor', { protocolId: proto.id });
-  });
-
-  // Export options
-  document.getElementById('exportEncryptedBtn').addEventListener('click', async () => {
-    const proto = getProtocol(s);
-    if (!proto) return;
-    closeAllModals();
-    const password = await requestPassword('Set Encryption Password', true);
-    if (!password) return;
-    try {
-      await exportEncrypted(proto, password);
-    } catch (err) {
-      toast('Export failed');
-    }
-  });
-
-  document.getElementById('exportPlainBtn').addEventListener('click', () => {
-    const proto = getProtocol(s);
-    if (proto) { exportPlain(proto); closeAllModals(); }
-  });
-
-  document.getElementById('exportUrlBtn').addEventListener('click', () => {
-    const proto = getProtocol(s);
-    if (proto) { exportUrl(proto); closeAllModals(); }
-  });
-
-  // Password submit
-  document.getElementById('passwordSubmit').addEventListener('click', () => {
-    const pass = document.getElementById('passwordInput').value;
-    const confirm = document.getElementById('passwordConfirm');
-    if (!confirm.hidden && pass !== confirm.value) {
-      toast('Passwords do not match');
-      return;
-    }
-    if (!pass) { toast('Password required'); return; }
-    closeAllModals();
-    if (_passwordResolve) { _passwordResolve(pass); _passwordResolve = null; }
-  });
-
-  document.getElementById('passwordInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') document.getElementById('passwordSubmit').click();
-  });
-  document.getElementById('passwordConfirm').addEventListener('keydown', e => {
-    if (e.key === 'Enter') document.getElementById('passwordSubmit').click();
-  });
-
-  // Import
-  document.getElementById('importDropzone').addEventListener('click', () => {
-    document.getElementById('importFileInput').click();
-  });
-
-  document.getElementById('importFileInput').addEventListener('change', async e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    closeAllModals();
-    const passwordFn = () => requestPassword('Enter Decryption Password', false);
-    const ok = await importFromFile(file, s, passwordFn);
-    if (ok) { render(s); }
-    e.target.value = '';
-  });
-
-  document.getElementById('importUrlBtn').addEventListener('click', async () => {
-    const url = document.getElementById('importUrlInput').value.trim();
-    if (!url) { toast('Paste a URL first'); return; }
-    closeAllModals();
-    const passwordFn = () => requestPassword('Enter Decryption Password', false);
-    const ok = await importFromUrl(url, s, passwordFn);
-    if (ok) { navigate(s, 'dashboard'); }
-  });
-
-  // Drop zone drag events
-  const dropzone = document.getElementById('importDropzone');
-  dropzone.addEventListener('dragover', e => {
-    e.preventDefault();
-    dropzone.classList.add('dragover');
-  });
-  dropzone.addEventListener('dragleave', () => {
-    dropzone.classList.remove('dragover');
-  });
-  dropzone.addEventListener('drop', async e => {
-    e.preventDefault();
-    dropzone.classList.remove('dragover');
-    const file = e.dataTransfer.files[0];
-    if (!file) return;
-    closeAllModals();
-    const passwordFn = () => requestPassword('Enter Decryption Password', false);
-    const ok = await importFromFile(file, s, passwordFn);
-    if (ok) { render(s); }
-  });
+function bindRunNav(s) {
+  document.getElementById('runBack').addEventListener('click', () => backToDashboard(s));
+  document.getElementById('runEditBtn').addEventListener('click', () => navigate(s, 'editor'));
 }

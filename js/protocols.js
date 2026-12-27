@@ -11,6 +11,8 @@ export function createProtocol(overrides = {}) {
     steps: [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    reviewEvery: 0,
+    reviewedAt: null,
     ...overrides
   };
 }
